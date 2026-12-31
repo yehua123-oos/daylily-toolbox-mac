@@ -1,0 +1,21 @@
+# .NET / build outputs
+bin/
+obj/
+publish/
+!toolchain/bin/
+*.user
+*.suo
+*.cache
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+*.app/
+
+# Local preferences & logs (user home, never commit)
+.daylily-toolbox/
+
+# DMG / ZIP release artifacts are attached to GitHub Releases
+*.dmg
+*.zip

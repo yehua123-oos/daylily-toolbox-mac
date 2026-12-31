@@ -1,0 +1,12 @@
+magiskboot (macOS arm64)
+========================
+
+Source: https://github.com/hluwa/magiskboot (minimal macOS port of topjohnwu/Magisk magiskboot)
+Upstream: https://github.com/topjohnwu/Magisk
+License: GPL-3.0-or-later (inherited from Magisk)
+
+Local build adjustments (2026-12-30):
+  - missing.hpp: include <cerrno>, <cstdlib>, <cstring> for Apple Clang / macOS SDK.
+
+This binary is distributed under GPL-3.0; corresponding source is available at
+the URLs above.

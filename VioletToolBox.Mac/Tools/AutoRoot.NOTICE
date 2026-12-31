@@ -1,0 +1,19 @@
+macOS arm64 Root 修补工具与上游内核模块资源
+==========================================
+
+kptools
+  Source:   https://github.com/bmax121/KernelPatch (tools/, with kernel/include/preset.h copied into tools/)
+  License:  GPL-2.0
+  Built on macOS arm64 with clang (make -j8).
+
+ksud
+  Source:   https://github.com/tiann/KernelSU (userspace/ksud)
+  License:  GPL-3.0
+  Built on macOS arm64 with cargo build --release.
+
+akpimg, fkpimg, LKM_Patch/**/*.ko
+  Source:   Smart-Paocai/VioletToolBox v3.6.0 release (VioletToolBox-win-x64.zip.zip)
+  License:  GPL-3.0 (upstream)
+
+These binaries/modules are distributed under their respective GPL licenses;
+corresponding source is available at the URLs above.
