@@ -401,4 +401,4 @@
 
 - 文本：将 README、本迁移报告、发布说明与离线自测样例中的真机序列号、机型与代号统一替换为示例值（`deadbeef` / `example-device`），历史提交一并重建，不再保留真机标识。
 - 二进制：`dotnet publish` 增加 `-p:Deterministic=true -p:DebugType=none -p:DebugSymbols=false -p:PathMap="$(pwd)=/src"`，不再向 `VioletToolBox.dll` 写入本机 PDB 路径；`ksud` 内 141 处 Rust 编译源路径以等长替换改为通用路径并重新 ad-hoc 签名。
-- 验证：重建后的 `.app` 全文件扫描无 `/Users/diannao`、无原真机序列号、无 `.pdb`；离线自测 34/34 通过，DMG 校验 VALID。
+- 验证：重建后的 `.app` 全文件扫描无本机用户目录绝对路径、无原真机序列号、无 `.pdb`；离线自测 34/34 通过，DMG 校验 VALID。
