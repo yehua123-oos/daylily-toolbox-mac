@@ -1,0 +1,141 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:VioletToolBox.Mac.Views"
+        x:Class="VioletToolBox.Mac.Views.MainWindow"
+        Title="黄花菜工具箱 · Apple Silicon 版"
+        Width="1280" Height="820" MinWidth="960" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource WindowBg}"
+        Foreground="{DynamicResource TextPrimary}">
+
+    <Window.Styles>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NavHoverBg}"/>
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NavSelectedBg}"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid ColumnDefinitions="224,*" RowDefinitions="*,34">
+
+        <!-- 暖米色木墙窗光底图 + 薄纱遮罩，统一全窗口背景 -->
+        <Image Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0" Grid.RowSpan="2"
+               Source="avares://VioletToolBox/Assets/bg-warm-sunlight.jpg"
+               Stretch="UniformToFill" IsHitTestVisible="False"/>
+        <Border Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="0" Grid.RowSpan="2"
+                Background="{DynamicResource OverlayBrush}" IsHitTestVisible="False"/>
+
+        <!-- 左侧导航栏 -->
+        <Border Grid.Column="0" Grid.Row="0" Background="{DynamicResource SidebarBg}" BorderBrush="{DynamicResource SidebarBorder}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="20,22,20,12">
+                    <TextBlock Text="黄花菜工具箱" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource BrandFg}"/>
+                    <TextBlock Text="Daylily Toolbox · macOS arm64" FontSize="12" Foreground="{DynamicResource BrandSubFg}" Margin="0,5,0,0"/>
+                </StackPanel>
+                <ListBox x:Name="NavList" DockPanel.Dock="Bottom" Margin="8,0,8,12"
+                         Background="Transparent" BorderThickness="0"
+                         SelectionChanged="OnNavSelectionChanged">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Panel>
+                                <!-- 分组标题（多条目分组，可折叠） -->
+                                <Border IsVisible="{Binding ShowHeader}" BorderBrush="{DynamicResource SidebarBorder}" BorderThickness="0,1,0,0"
+                                        Margin="2,0,2,0" Padding="0,8,0,8">
+                                    <Button Tag="{Binding Key}" Click="OnGroupHeaderClick"
+                                            Background="Transparent" BorderThickness="0" Padding="6,6"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            VerticalContentAlignment="Center" Cursor="Hand">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{Binding Icon}" FontSize="15" Foreground="{DynamicResource NavGroupIconFg}" FontFamily="Apple Symbols"
+                                                       Width="18" TextAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="Bold"
+                                                       Foreground="{DynamicResource NavGroupFg}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </Border>
+                                <!-- 一级菜单项（单条目分组，不折叠） -->
+                                <StackPanel Orientation="Horizontal" Spacing="9" Margin="8,7,4,7"
+                                            VerticalAlignment="Center" IsVisible="{Binding ShowTop}">
+                                    <TextBlock Text="{Binding Icon}" FontSize="20" Width="26" HorizontalAlignment="Center"
+                                               Foreground="{DynamicResource NavIconFg}" FontFamily="Apple Symbols" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource NavTopFg}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <!-- 分组子项：缩进 + 左侧导引线标明层级归属 -->
+                                <Border IsVisible="{Binding ShowSub}" BorderBrush="{DynamicResource NavGuideLine}" BorderThickness="2,0,0,0"
+                                        Margin="12,2,4,2" Padding="10,5,0,5">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Icon}" FontSize="18" Width="24" TextAlignment="Center"
+                                                   Foreground="{DynamicResource NavSubIconFg}" FontFamily="Apple Symbols" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{DynamicResource NavSubFg}"
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </Panel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- 右侧主工作区 -->
+        <Grid Grid.Column="1" Grid.Row="0" RowDefinitions="Auto,*" Margin="0">
+            <Border Grid.Row="0" Background="{DynamicResource HeaderBg}" Padding="24,18" BorderBrush="{DynamicResource HeaderBorder}" BorderThickness="0,0,0,1">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="PageTitle" Text="概览" FontSize="22" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="PageSubtitle" Text="" FontSize="13.5" Foreground="{DynamicResource PageSubtitleFg}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="ModeHintText" Text="" FontSize="12.5" Foreground="{DynamicResource AccentColor}" Margin="0,4,0,0" IsVisible="False" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+            <ScrollViewer x:Name="ContentScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="ContentArea" Margin="24,20,24,24" Spacing="14"/>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- 底部状态栏 -->
+        <Border Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="1" Background="{DynamicResource StatusBg}" BorderBrush="{DynamicResource StatusBorder}" BorderThickness="0,1,0,0" Padding="12,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                    <TextBlock x:Name="StatusText" Text="就绪" FontSize="12" Foreground="{DynamicResource StatusTextFg}" VerticalAlignment="Center"/>
+                    <Button x:Name="DeviceModeButton" Content="" FontSize="12" Padding="0,1" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" VerticalContentAlignment="Center" Foreground="{DynamicResource StatusOkFg}">
+                        <Button.Flyout>
+                            <MenuFlyout/>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock x:Name="ToolStatus" Text="" FontSize="12" Foreground="{DynamicResource StatusOkFg}" VerticalAlignment="Center"/>
+                    <Button x:Name="TerminalButton" Content="打开终端" FontSize="12" Padding="8,1" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" VerticalContentAlignment="Center" Foreground="{DynamicResource StatusBtnFg}" Click="OnOpenTerminal"/>
+                    <Button x:Name="SysInfoButton" Content="系统信息(USB)" FontSize="12" Padding="8,1" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" VerticalContentAlignment="Center" Foreground="{DynamicResource StatusBtnFg}" Click="OnOpenSysInfo"/>
+                    <Button x:Name="LogButton" Content="日志" FontSize="12" Padding="8,1" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" VerticalContentAlignment="Center" Foreground="{DynamicResource StatusBtnFg}">
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuItem x:Name="ViewLogsItem" Header="日志查看器" Click="OnOpenLogViewer"/>
+                                <MenuItem x:Name="ExportLogsItem" Header="导出日志" Click="OnExportLogs"/>
+                                <MenuItem x:Name="OpenLogDirItem" Header="打开日志目录" Click="OnOpenLogDir"/>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button x:Name="ThemeButton" Content="主题" FontSize="12" Padding="8,1" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" VerticalContentAlignment="Center" Foreground="{DynamicResource StatusBtnFg}">
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuItem x:Name="ThemeLightItem" Header="亮色" ToggleType="Radio" Click="OnThemeLightClick"/>
+                                <MenuItem x:Name="ThemeDarkItem" Header="暗色" ToggleType="Radio" Click="OnThemeDarkClick"/>
+                                <MenuItem x:Name="ThemeSystemItem" Header="跟随系统" ToggleType="Radio" Click="OnThemeSystemClick"/>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button x:Name="SettingsButton" Content="设置" FontSize="12" Padding="8,1" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" VerticalContentAlignment="Center" Foreground="{DynamicResource StatusBtnFg}" Click="OnOpenSettings"/>
+                    <Button x:Name="LangButton" Content="中 / EN" FontSize="12" Padding="8,1" Background="Transparent" BorderThickness="0" VerticalAlignment="Center" VerticalContentAlignment="Center" Foreground="{DynamicResource StatusLangFg}" Click="OnToggleLanguage"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

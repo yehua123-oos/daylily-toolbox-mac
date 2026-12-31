@@ -1,0 +1,74 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="VioletToolBox.Mac.App"
+             RequestedThemeVariant="Default">
+    <Application.Styles>
+        <FluentTheme />
+        <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>
+        <!-- 统一控件圆角；颜色由 Theme.cs 按 亮色/暗色 注入资源键 -->
+        <Style Selector="Button">
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{DynamicResource CtlButtonBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource CtlButtonFg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CtlButtonBorder}"/>
+        </Style>
+        <Style Selector="Button:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource CtlButtonHoverBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CtlButtonHoverBorder}"/>
+        </Style>
+        <Style Selector="Button:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource CtlButtonPressedBg}"/>
+        </Style>
+        <Style Selector="Button:disabled /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource CtlButtonDisBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource CtlButtonDisFg}"/>
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Background" Value="{DynamicResource CtlInputBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource CtlInputFg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CtlInputBorder}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource CtlSelection}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource CtlCaret}"/>
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{DynamicResource CtlComboBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource CtlComboFg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CtlComboBorder}"/>
+        </Style>
+        <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource CtlComboItemHover}"/>
+        </Style>
+        <Style Selector="ComboBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource CtlComboItemSel}"/>
+        </Style>
+        <Style Selector="TabItem">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource CtlTabFg}"/>
+        </Style>
+        <Style Selector="TabItem:selected">
+            <Setter Property="Foreground" Value="{DynamicResource CtlTabSelFg}"/>
+        </Style>
+        <Style Selector="CheckBox">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource CtlCheckFg}"/>
+        </Style>
+        <Style Selector="RadioButton">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource CtlCheckFg}"/>
+        </Style>
+        <Style Selector="DataGrid">
+            <Setter Property="Background" Value="{DynamicResource CtlGridBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource CtlGridFg}"/>
+            <Setter Property="RowBackground" Value="{DynamicResource CtlGridRowBg}"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource CtlGridLine}"/>
+            <Setter Property="VerticalGridLinesBrush" Value="{DynamicResource CtlGridLine}"/>
+        </Style>
+        <Style Selector="DataGridCell">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </Application.Styles>
+</Application>
