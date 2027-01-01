@@ -219,13 +219,21 @@ public sealed class OfflinePatchPanel : UserControl
             UpdateGkiToolStatus();
         };
         box.Watermark = watermark;
+        var row = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 6,
+            Children = { box, pick }
+        };
+        box.SetValue(Grid.ColumnProperty, 0);
+        pick.SetValue(Grid.ColumnProperty, 1);
         var panel = new StackPanel
         {
             Spacing = 4,
             Children =
             {
                 new TextBlock { Text = label, Foreground = AppTheme.Brush("#87725C") },
-                new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { box, pick } }
+                row
             }
         };
         parent.Children.Add(panel);

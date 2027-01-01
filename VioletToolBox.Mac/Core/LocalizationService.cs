@@ -28,9 +28,10 @@ public sealed class LocalizationService
         ["脱机修补"] = "Offline Patch", ["应用管理"] = "App Manager", ["安卓通用"] = "Android Toolkit",
         ["Payload"] = "Payload", ["备份助手"] = "Backup", ["一键 Root"] = "Auto Root",
         ["离线镜像处理"] = "Offline Images", ["下载专区"] = "Download Zone", ["Rom专区"] = "ROM Zone",
-        ["秋之盒扩展"] = "AutumnBox Modules",
+        ["拓展"] = "Extensions",
         // 状态栏 / 通用
         ["就绪"] = "Ready", ["执行中："] = "Running: ", ["工具链："] = "Toolchain: ",
+        ["未检测到外部工具"] = "No external tools found", ["日志"] = "Logs",
         ["打开终端"] = "Terminal", ["系统信息(USB)"] = "System Info (USB)", ["状态："] = "Status: ",
         ["黄花菜工具箱 · Apple Silicon 版"] = "Daylily Toolbox · Apple Silicon",
         ["原生"] = "Native", ["部分原生"] = "Partial Native",
@@ -78,8 +79,8 @@ public sealed class LocalizationService
             "ROM API brand/series/device/version lookup & after-sales direct download",
         ["黄花菜工具箱 · Apple Silicon 移植进度与工具链自检"] =
             "Daylily Toolbox · Apple Silicon port status & toolchain self-check",
-        ["DPM 设备管理员、免 Root 授权、DPI 与 Fastboot 控制（移植自 zsh2401/AutumnBox）"] =
-            "DPM device owner, root-free activation, DPI & Fastboot controls (ported from zsh2401/AutumnBox)"
+        ["DPM 授权、网络调试、DPI、Fastboot 与在线资源（移植自 zsh2401/AutumnBox）"] =
+            "DPM, wireless debugging, DPI, Fastboot & online resources (ported from zsh2401/AutumnBox)"
     };
 
     private string _lang = "zh";
@@ -125,8 +126,8 @@ public sealed class LocalizationService
             "主页", "投屏", "刷写功能", "实用功能", "刷机资源", "关于",
             "基本刷入", "可视刷写", "欧加线刷", "EDL刷写", "降级助手", "Super 真死修复",
             "模块专区", "断点续传", "文件传输", "脱机修补", "应用管理", "安卓通用",
-            "Payload", "备份助手", "一键 Root", "离线镜像处理", "下载专区", "Rom专区", "秋之盒扩展",
-            "就绪", "执行中：", "工具链：", "打开终端", "系统信息(USB)", "状态：",
+            "Payload", "备份助手", "一键 Root", "离线镜像处理", "下载专区", "Rom专区", "拓展",
+            "就绪", "执行中：", "工具链：", "未检测到外部工具", "日志", "打开终端", "系统信息(USB)", "状态：",
             "设置", "日志查看器", "导出日志", "打开日志目录"
         };
         var missing = required.Where(k => !English.ContainsKey(k)).ToList();

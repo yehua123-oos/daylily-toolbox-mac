@@ -695,6 +695,6 @@ public static class AutumnBoxToolsService
             }
             finally { File.Delete(apk); }
         }
-        return "秋之盒扩展自测通过：10 个 DPM 目标、dpmpro/godpower 资源、网络调试与在线解析、错误解析、DPI、A/B 槽位、Fastboot 诊断与镜像命令、文件推送";
+        return "拓展模块自测通过：10 个 DPM 目标、dpmpro/godpower 资源、网络调试与在线解析、错误解析、DPI、A/B 槽位、Fastboot 诊断与镜像命令、文件推送";
     }
 }

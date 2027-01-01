@@ -47,26 +47,48 @@ public sealed class FastbootVisualService
            ?? throw new FileNotFoundException($"未找到 {name}，请先通过 Homebrew 安装 android-platform-tools");
 
     private async Task<string> RunShellAsync(string exe, string arguments, CancellationToken ct)
+        => (await RunShellWithResultAsync(exe, arguments, ct)).Output;
+
+    /// <summary>统一执行外部工具；fastboot 直连 USB 必须串行，取消时终止子进程避免占用 USB。</summary>
+    private async Task<(int ExitCode, string Output)> RunShellWithResultAsync(string exe, string arguments, CancellationToken ct)
     {
         var resolved = RequireTool(exe);
-        var psi = new ProcessStartInfo(resolved, arguments)
+        var isFastboot = exe.Equals("fastboot", StringComparison.OrdinalIgnoreCase);
+        if (isFastboot) await DeviceInfoService.FastbootGate.WaitAsync(ct);
+        try
         {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8
-        };
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"无法启动 {exe}");
-        var outTask = proc.StandardOutput.ReadToEndAsync(ct);
-        var errTask = proc.StandardError.ReadToEndAsync(ct);
-        await Task.WhenAll(outTask, errTask);
-        await proc.WaitForExitAsync(ct);
-        var stdout = outTask.Result;
-        var stderr = errTask.Result;
-        return string.IsNullOrWhiteSpace(stderr) ? stdout : stdout + "\n" + stderr;
+            var psi = new ProcessStartInfo(resolved, arguments)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+            using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"无法启动 {exe}");
+            try
+            {
+                var outTask = proc.StandardOutput.ReadToEndAsync(ct);
+                var errTask = proc.StandardError.ReadToEndAsync(ct);
+                await Task.WhenAll(outTask, errTask);
+                await proc.WaitForExitAsync(ct);
+                var stdout = outTask.Result;
+                var stderr = errTask.Result;
+                return (proc.ExitCode, string.IsNullOrWhiteSpace(stderr) ? stdout : stdout + "\n" + stderr);
+            }
+            catch
+            {
+                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { /* 已退出 */ }
+                throw;
+            }
+        }
+        finally { if (isFastboot) DeviceInfoService.FastbootGate.Release(); }
     }
+
+    public static bool LooksLikeFailure(string output)
+        => output.Contains("FAILED", StringComparison.OrdinalIgnoreCase) ||
+           output.Contains("error:", StringComparison.OrdinalIgnoreCase);
 
     private readonly Dictionary<string, bool> _nativeRootCache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -181,9 +203,10 @@ public sealed class FastbootVisualService
 
     public async Task<List<PartitionRow>> ReadFastbootPartitionsAsync(string serial = "", CancellationToken ct = default)
     {
-        var prefix = string.IsNullOrWhiteSpace(serial) ? "" : $"-s {serial} ";
-        var output = await RunShellAsync("fastboot", $"{prefix}getvar all", ct);
-        return ParseFastbootPartitionInfo(output);
+        // 高通 bootloader 的 getvar all 末尾可能不返回 EOF，必须使用带空闲超时的流式读取
+        var vars = await AutumnBoxToolsService.GetFastbootVarsAsync(
+            string.IsNullOrWhiteSpace(serial) ? null : serial.Trim(), ct);
+        return ParseFastbootPartitionInfo(vars.Raw);
     }
 
     private static List<PartitionRow> FilterPartitions(List<PartitionRow> rows) => rows
@@ -640,7 +663,9 @@ public sealed class FastbootVisualService
         if (useFastboot)
         {
             var prefix = string.IsNullOrWhiteSpace(serial) ? "" : $"-s {serial} ";
-            var output = await RunShellAsync("fastboot", $"{prefix}flash {partitionName} \"{imagePath}\"", ct);
+            var (code, output) = await RunShellWithResultAsync("fastboot", $"{prefix}flash {partitionName} \"{imagePath}\"", ct);
+            if (code != 0 || LooksLikeFailure(output))
+                throw new InvalidOperationException($"fastboot flash {partitionName} 失败（exit={code}）：{output.Trim()}");
             _log($"fastboot flash {partitionName}：{output.Trim()}");
             return;
         }
@@ -648,10 +673,22 @@ public sealed class FastbootVisualService
         var device = await ResolveRootAdbDeviceAsync(ct: ct);
         if (!device.Success) throw new InvalidOperationException(device.Error);
         var tmpRemote = $"/data/local/tmp/violet_{partitionName}.img";
-        _ = await RunShellAsync("adb", $"-s {device.Serial} push \"{imagePath}\" {tmpRemote}", ct);
-        var dd = await RunShellAsync("adb",
-            $"-s {device.Serial} {await RootShellArgsAsync(device.Serial, $"toybox dd if={tmpRemote} of=/dev/block/by-name/{partitionName} bs=1048576 && sync && rm -f {tmpRemote}", ct)}", ct);
-        _log($"ADB 写入 {partitionName}：{dd.Trim()}");
+        var (pushCode, pushOut) = await RunShellWithResultAsync("adb", $"-s {device.Serial} push \"{imagePath}\" {tmpRemote}", ct);
+        if (pushCode != 0 || LooksLikeFailure(pushOut))
+            throw new InvalidOperationException($"推送镜像到设备失败：{pushOut.Trim()}");
+        try
+        {
+            var (ddCode, dd) = await RunShellWithResultAsync("adb",
+                $"-s {device.Serial} {await RootShellArgsAsync(device.Serial, $"toybox dd if={tmpRemote} of=/dev/block/by-name/{partitionName} bs=1048576 && sync", ct)}", ct);
+            if (ddCode != 0 || LooksLikeFailure(dd))
+                throw new InvalidOperationException($"ADB 写入 {partitionName} 失败（exit={ddCode}）：{dd.Trim()}");
+            _log($"ADB 写入 {partitionName}：{dd.Trim()}");
+        }
+        finally
+        {
+            await RunShellAsync("adb",
+                $"-s {device.Serial} {await RootShellArgsAsync(device.Serial, $"rm -f {tmpRemote}", ct)}", ct);
+        }
     }
 
     public async Task ErasePartitionAsync(IReadOnlyList<string> names, bool useFastboot,
@@ -663,7 +700,9 @@ public sealed class FastbootVisualService
             foreach (var name in names)
             {
                 ct.ThrowIfCancellationRequested();
-                var output = await RunShellAsync("fastboot", $"{prefix}erase {name}", ct);
+                var (code, output) = await RunShellWithResultAsync("fastboot", $"{prefix}erase {name}", ct);
+                if (code != 0 || LooksLikeFailure(output))
+                    throw new InvalidOperationException($"fastboot erase {name} 失败（exit={code}）：{output.Trim()}");
                 _log($"fastboot erase {name}：{output.Trim()}");
             }
             return;
@@ -674,8 +713,10 @@ public sealed class FastbootVisualService
         foreach (var name in names)
         {
             ct.ThrowIfCancellationRequested();
-            var output = await RunShellAsync("adb",
+            var (code, output) = await RunShellWithResultAsync("adb",
                 $"-s {device.Serial} {await RootShellArgsAsync(device.Serial, $"toybox dd if=/dev/zero of=/dev/block/by-name/{name} bs=1048576", ct)}", ct);
+            if (code != 0 || LooksLikeFailure(output))
+                throw new InvalidOperationException($"ADB 擦除 {name} 失败（exit={code}）：{output.Trim()}");
             _log($"ADB 擦除 {name}：{output.Trim()}");
         }
     }
@@ -727,6 +768,10 @@ public sealed class FastbootVisualService
         var detailRows = ParseAdbPartitionInfo("boot_a 100663296 /dev/block/sde11\nabl_a 8388608 /dev/block/sde8\n");
         if (detailRows.Count != 2 || detailRows.First(p => p.Name == "boot_a").Size != "96.00 MB")
             throw new InvalidOperationException("ADB 分区容量解析自测失败");
+        if (!LooksLikeFailure("FAILED (remote: 'not allowed')") ||
+            !LooksLikeFailure("error: no devices/emulators found") ||
+            LooksLikeFailure("Sending 'boot_a' (65536 KB); OKAY [ 0.123s]"))
+            throw new InvalidOperationException("刷写输出成败判定自测失败");
         return $"GPT CRC/解析自测通过：{parts[0].Name} LBA {parts[0].FirstLba}-{parts[0].LastLba} ({parts[0].SectorCount} 扇区)；ADB 分区容量 {detailRows.First(p => p.Name == "boot_a").Size}";
     }
 }

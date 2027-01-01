@@ -113,6 +113,12 @@ public sealed class BackupAssistantService
         return result;
     }
 
+    /// <summary>vCard 3.0 文本转义，避免姓名中的逗号/分号/换行破坏字段结构。</summary>
+    private static string EscapeVcf(string value)
+        => (value ?? "").Replace("\\", "\\\\")
+            .Replace("\r\n", "\\n").Replace("\n", "\\n").Replace("\r", "\\n")
+            .Replace(",", "\\,").Replace(";", "\\;");
+
     public static string BuildVcf(IEnumerable<(string Name, string Phone)> contacts)
     {
         var sb = new StringBuilder();
@@ -120,8 +126,8 @@ public sealed class BackupAssistantService
         {
             sb.AppendLine("BEGIN:VCARD");
             sb.AppendLine("VERSION:3.0");
-            sb.AppendLine($"FN:{name}");
-            sb.AppendLine($"TEL:{phone}");
+            sb.AppendLine($"FN:{EscapeVcf(name)}");
+            sb.AppendLine($"TEL:{EscapeVcf(phone)}");
             sb.AppendLine("END:VCARD");
         }
         return sb.ToString();
@@ -248,6 +254,8 @@ public sealed class BackupAssistantService
             throw new InvalidOperationException("空格分隔联系人查询解析自测失败");
         if (!vcf.Contains("FN:李四") || !vcf.Contains("TEL:13900139000"))
             throw new InvalidOperationException("VCF 生成自测失败");
+        if (!BuildVcf(new[] { ("张,三;测试", "13800138000") }).Contains(@"FN:张\,三\;测试"))
+            throw new InvalidOperationException("VCF 特殊字符转义自测失败");
         return "备份助手自测通过：ADB 设备/照片视频筛选/联系人查询（空格与逗号分隔）/VCF 生成";
     }
 }

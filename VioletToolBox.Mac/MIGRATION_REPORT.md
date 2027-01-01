@@ -352,7 +352,7 @@
   - `ProbeModesAsync` 先按 `devices -l` 标记 `Fastboot=已连接（N）`，再以 3 秒短超时尝试 `getvar is-userspace` 仅在返回 `yes` 时切换为 `FastbootD`；超时保留 Fastboot 在线状态。
   - `HomePanel` 在无 ADB 快照但存在 Fastboot 设备时保留下拉设备列表，显示 `Fastboot 已连接 · <序列号>` 并异步补充 product / BL 解锁状态 / 槽位 / 安全补丁等级；「保存设备信息」在 Fastboot 下导出 getvar 诊断报告；主页日志同步接入 `ToolboxLogger`；自动选中设备不再触发二次刷新。
   - 新增 `--device-state` 入口，一次性输出工具路径、状态栏快照、设备条目与模式卡片结果，便于自查。
-- 验证：真机 Fastboot 通道恢复后，`--device-state` 输出 `Mode=Fastboot Serial=deadbeef`、模式卡片 `Fastboot=已连接`；`--device-fastboot-diag` 完整读取 276 个变量、122 个分区（`product: example-device`、`unlocked: yes`、`current-slot: a`）；GUI 主页日志确认输出「检测到 Fastboot 设备：deadbeef」与「Fastboot=已连接（1）」。
+- 验证：真机 Fastboot 通道恢复后，`--device-state` 输出 `Mode=Fastboot Serial=<已脱敏>`、模式卡片 `Fastboot=已连接`；`--device-fastboot-diag` 完整读取 276 个变量、122 个分区（`product: example-device`、`unlocked: yes`、`current-slot: a`）；GUI 主页日志确认输出「检测到 Fastboot 设备：deadbeef」与「Fastboot=已连接（1）」。
 
 ## 三十三、主页快捷操作按设备模式自适应（0.5.18）
 
@@ -361,7 +361,7 @@
   - 新增 `Core/QuickActionService.cs`：为 12 个快捷操作定义 ADB / Fastboot 双命令映射（如重启 Recovery 分别为 `reboot recovery` 与 `fastboot reboot recovery`），按设备快照与用户所选序列号解析 `QuickActionPlan`，显式生成 `-s <serial> ...` 参数；目标模式不支持的操作返回 null。
   - `Views/HomePanel.cs`：快捷按钮按解析结果动态启用/禁用，悬浮提示展示当前将执行的完整命令；点击时二次解析避免状态过期；`SwitchOppositeSlotAsync` 一并改为带 `-s` 的 `getvar current-slot` / `set_active`；卡片说明更新为「按钮按当前设备模式自动选用 ADB / Fastboot 命令」。
   - `--device-state` 增加只读「快捷操作路由」输出，便于核对每个按钮在当前模式下的命令或禁用原因。
-- 验证：离线自测 32/32 通过（新增 ADB/Fastboot 双模式映射、多设备序列号定向与不可用门禁断言）；真机 Fastboot 下 `--device-state` 显示重启系统/Bootloader/FastbootD/Recovery/9008/Sideload 均路由到 `fastboot -s deadbeef ...`，无线调试与关机禁用并提示「需 ADB 模式」，槽位切换与联想 9008 映射到对应 fastboot 命令。
+- 验证：离线自测 32/32 通过（新增 ADB/Fastboot 双模式映射、多设备序列号定向与不可用门禁断言）；真机 Fastboot 下 `--device-state` 显示重启系统/Bootloader/FastbootD/Recovery/9008/Sideload 均路由到 `fastboot -s <序列号> ...`，无线调试与关机禁用并提示「需 ADB 模式」，槽位切换与联想 9008 映射到对应 fastboot 命令。
 
 ## 三十四、操作提示音覆盖面修复（0.5.19）
 
@@ -387,3 +387,61 @@
   9. `Core/FeedbackService.cs`：新增 `LooksLikeFailure` / `Finish`；`PageTaskHost.CreateButton`、`BasicFlashPanel.ActionBtn`、`OfflinePatchPanel.ActionBtn` 在返回失败文本时只告警不播完成音效；`afplay`/`osascript` 改用 `ArgumentList` 避免特殊字符解析。
   10. `Core/ToolboxLogger.cs`：环形缓冲入队与计数在同一锁内串行，修复并发计数漂移；`Clear` 隔离订阅者异常。`Tools/ProcessRunner.cs`：`onOutput` 与 `ReadToEndAsync` 不再并发读同一标准输出流。`Core/AppGuard.cs`：子进程白名单支持带空格的引号路径。`Views/LogViewerWindow.cs`：关闭时退订主题静态事件。
 - 验证：离线自测 34/34 通过（新增 `MacFastbootService.SelfTest`、`ProcessRunner` onOutput 自测及 `AppGuard`/`FeedbackService` 扩展断言）；打包版 `--device-state` 与 `--sound-test` 正常，版本号 `CFBundleVersion=0.5.20`。本轮未连接真机，未执行任何刷写或重启操作。
+
+## 三十六、macOS arm64 自包含工具链与 GitHub 发布（0.5.20 修订）
+
+- 目标：让「Mac 也能刷机」开箱即用，不依赖 `brew install android-platform-tools`。
+- 工具链：`toolchain/` 收集自本机 Homebrew 的 arm64 原生二进制——`adb`/`fastboot` 37.0.1（Google 原始签名）、`7z` 26.06 + `7z.so`、`aria2c` 1.37.0、`scrcpy` 5.0.1 + `scrcpy-server`，以及递归收集的 21 个动态依赖库。
+- 重定位：以 `install_name_tool -id/-change` 将 `/opt/homebrew/...` 依赖统一改为 `@loader_path/../lib/<name>`，移除指向 Homebrew 的 `LC_RPATH`，对全部修改过的 Mach-O 重新 ad-hoc 签名；保留 `adb`/`fastboot` 的 Google 签名。隔离环境（`env -i PATH=/usr/bin:/bin`）下逐个执行 `--version` / `7z i` 验证通过。
+- 集成：`scripts/build-mac.sh` 自动将 `toolchain/bin/*`、`lib/`、`share/` 拷入 `.app/Contents/MacOS/`；`ToolResolver.FindInPath` 将 `AppContext.BaseDirectory` 置于 `/opt/homebrew/bin` 之前，确保无 Homebrew 环境仍优先解析内嵌工具。App 体积由 141 MB 增至 209 MB。
+- 辅助脚本：`toolchain/scripts/install.sh`（复制工具链并在 `~/.local/bin` 创建 wrapper，不覆盖已有文件）、`toolchain/scripts/setup-edl.sh`（准备 `~/.edl-venv` 与 bkerler/edl）、`toolchain/MANIFEST.sha256`（31 项校验）。
+- 发布：公开仓库 `yehua123-oos/daylily-toolbox-mac`，Release v0.5.20 附 DMG / ZIP / 工具链 tar.gz。离线自测 34/34、隔离环境 `--device-state`（工具路径指向 App 内嵌目录）通过；DMG 校验 VALID。
+
+## 三十七、公开发布数据脱敏
+
+- 文本：将 README、本迁移报告、发布说明与离线自测样例中的真机序列号、机型与代号统一替换为示例值（`deadbeef` / `example-device`），历史提交一并重建，不再保留真机标识。
+- 二进制：`dotnet publish` 增加 `-p:Deterministic=true -p:DebugType=none -p:DebugSymbols=false -p:PathMap="$(pwd)=/src"`，不再向 `VioletToolBox.dll` 写入本机 PDB 路径；`ksud` 内 141 处 Rust 编译源路径以等长替换改为通用路径并重新 ad-hoc 签名。
+- 验证：重建后的 `.app` 全文件扫描无本机用户目录绝对路径、无原真机序列号、无 `.pdb`；离线自测 34/34 通过，DMG 校验 VALID。
+
+## 三十八、应用本体深度纠 bug（0.5.21）
+
+本轮仅针对 `黄花菜工具箱.app` 运行与功能逻辑，不涉及发布流程。共修复 10 项确认缺陷：
+
+1. **可视化刷写页刷入/擦除失败仍报成功**（`Core/FastbootVisualService.cs`）：`WritePartitionAsync`、`ErasePartitionAsync` 忽略 fastboot/adb 退出码与 `FAILED`/`error:` 输出。现统一经 `RunShellWithResultAsync` 返回退出码，写操作按退出码与输出判定并在失败时抛异常；ADB 写入改为推送校验 + `finally` 清理临时镜像。
+2. **可视化刷写页 `getvar all` 无空闲超时**（同上）：改用 `AutumnBoxToolsService.GetFastbootVarsAsync` 的流式空闲超时读取，规避高通 bootloader 末尾不返回 EOF 的挂死。
+3. **fastboot 并发与残留进程**（`Core/FastbootVisualService.cs`、`Core/OplusFlashService.cs`）：可视化刷写页所有 fastboot 调用纳入 `FastbootGate`，两处在取消/异常时补杀 fastboot 子进程树，避免占用 USB 并锁死串行门禁；欧加线刷的平台检测同样改用空闲超时版 `getvar all`。
+4. **EDL 分区表 Active 列判定错误**（`Core/EdlBackendService.cs`）：旧逻辑 `(Flags >> 320) & 1` 在 C# 中实际取 bit 0，与 bkerler/edl `AB_FLAG_OFFSET=6`、`AB_PARTITION_ATTR_SLOT_ACTIVE=1<<2`（bit 50）不符。现与上游对齐并加入自测。
+5. **文件传输页个别无权限项导致整页空白**（`Core/FileTransferService.cs`）：`find` 对受限项写 stderr 但返回 0 时旧逻辑判整页失败；现仅 `ExitCode != 0` 判失败，stderr 作为非致命警告记录。
+6. **GKI 制作指定压缩内核名时跳过解压**（`Core/GkiBuildService.cs`）：旧逻辑按文件名相等直接复制 `Image.gz` 作为 kernel；现按 gzip/lz4/xz/bzip2/lzma/zstd 魔数判定是否调用 `magiskboot decompress`。
+7. **隐藏 ROOT / 模块安装路径含空格失败**（`Core/ModuleZoneService.cs`）：模块 zip 临时路径改为固定无空格名称，完整性校验与模块安装路径使用 Android shell 引用。
+8. **联系人 VCF 导出未转义特殊字符**（`Core/BackupAssistantService.cs`）：姓名中的逗号、分号、换行按 vCard 3.0 规则转义。
+9. **下载专区空目录导致空引用**（`Views/DownloadZonePanel.cs`）：输入框留空时 `Directory.CreateDirectory("")` 或回读 `_dir.Text!.Trim()` 抛异常；现填充默认下载目录并写回输入框。
+10. **反馈覆盖与空输入框防护**（`Views/AutoRootPanel.cs`、`SuperRepairPanel.cs`、`DownloadZonePanel.cs`、`MainWindow.axaml.cs`）：补齐三个长任务页的成功/失败提示音与通知，并将 OFP/Payload 输入框强制解包改为安全空值处理。
+
+验证：打包版 `--selftest` 34/34 通过，隔离环境 `--device-state` 正确识别 Recovery 设备与工具路径，`--sound-test` 正常；GUI 启动日志记录 0.5.21，无新增崩溃报告；App 全文件脱敏扫描零命中。
+
+## 三十九、GUI 全页面实测与布局/功能纠 bug（0.5.22–0.5.26）
+
+在辅助功能与屏幕录制权限就绪后，对打包版 `.app` 进行了 22 个导航页、3 个折叠分组、主题/设置/日志/语言菜单的图形界面巡检与非破坏性交互测试，共确认并修复 8 项缺陷：
+
+1. **内嵌工具链动态库路径与运行环境**（0.5.22）：`scripts/build-mac.sh` 将 `lib/`、`share/` 放到 `Contents/MacOS/` 下，而重定位后的 dylib 依赖 `@loader_path/../lib`，导致 scrcpy / aria2c / 7z 启动失败；现放到 `Contents/` 并在构建末尾逐个执行 5/5 启动自检。`ScrcpyPanel` 启动前注入 `ADB` 环境变量指向内嵌 adb；Skyward Recovery 下删除/建目录改用 `toybox`。
+2. **下载专区清单永远为空**（0.5.23，`Views/DownloadZonePanel.cs`）：`DataGrid.ItemsSource` 绑定普通 `List<T>`，增删行不会触发集合变更通知，状态显示「显示 6/6 条」而表格 0 行；现改为 `ObservableCollection<FileItem>`，筛选与刷新均可实时同步。
+3. **Payload 页停留在迁移占位**（0.5.23，新增 `Views/PayloadPanel.cs`、`MainWindow.axaml.cs`）：22 个导航项中唯一落到 `BuildPendingPanel` 的页面，标称「原生」却显示「迁移中：Payload」。现实现原生面板，复用上游 `Payload_Dumper_C_.Core.PayloadProcessing`，支持 OTA ZIP / payload.bin / HTTP(S) 直链的分区表读取、按分区勾选、多线程提取、进度与取消。
+4. **「浏览…」按钮遮挡输入框文本**（0.5.23–0.5.24，`MainWindow.axaml.cs`、`OfflinePatchPanel.cs`、`AutoRootPanel.cs`）：三处 `Grid("*,Auto")` 未设置 `Grid.Column`，按钮与 TextBox 同处第 0 列，覆盖占位文字左半段（如 `vbmeta.img` 仅露出 `…eta.img`）。现显式分列并设置 `ColumnSpacing=6`。
+5. **状态栏左右分组贴连**（0.5.23，`MainWindow.axaml`）：`DockPanel` 左右 StackPanel 之间无间距，窄窗口下「Recovery · <序列号>工具链：」贴在一起；现左侧增加 18px 外边距。
+6. **英文界面语言按钮被挤出窗口**（0.5.25，`MainWindow.axaml`）：英文文案变长后右侧 StackPanel 超出 1280px 视口，「EN / 中」完全不可见，切到英文后无法切回。现将 `LangButton` 移至左侧 StackPanel，右侧间距收紧至 6px，`ToolStatus` 限宽 400px + 省略号，确保所有操作按钮始终可达。
+7. **英文状态栏残留中文文案**（0.5.26，`Core/LocalizationService.cs`、`MainWindow.axaml.cs`）：`LogButton` 缺「日志」词条，`CheckToolchain` 硬编码「工具链：」且切换语言不刷新。现补齐 `["日志"]="Logs"`、`["未检测到外部工具"]="No external tools found"`，抽出 `UpdateToolStatusText()` 并在 `ApplyLanguage` 中调用。
+8. **Payload 占位与 UI 回归验证**：以最小合法 `payload.bin` 端到端验证新面板，读取出 `boot_a`（4.0 KB）并成功导出 4096 字节 `boot_a.img`；下载专区 6/6 行及「驱动」筛选 5/6 行一致；亮/暗/跟随系统主题、设置窗口、日志查看器、主页刷新设备与保存设备信息、中英来回切换均正常。
+
+验证：0.5.26 打包版 `--selftest` 34/34 通过，内嵌工具链 5/5 启动自检通过，启动日志 `黄花菜工具箱 0.5.26 启动 · 主题 Light · 语言 zh`；全程未执行破坏性刷写、擦除、清数据、DPM 激活或 OEM 锁操作。已知边界：短时间内反复杀进程并重启时，Avalonia.Native 偶发 `RenderTimer -6661`，正常启动未复现。
+
+## 四十、导航项「秋之盒扩展」更名为「拓展」（0.5.27）
+
+按用户要求将「实用功能」分组内的「秋之盒扩展」更名为「拓展」，并同步全部关联标识：
+
+- `Views/MainWindow.axaml.cs`：导航项名称、分组列表、`case` 页面路由三处统一改为「拓展」；副标题「（移植自 zsh2401/AutumnBox）」作为来源说明保留。
+- `Core/LocalizationService.cs`：英文映射由 `AutumnBox Modules` 改为 `Extensions`，自测词条清单同步；顺带修正该项副标题的英文映射 key 与导航定义不一致的问题，英文下副标题现可正确翻译为 `DPM, wireless debugging, DPI, Fastboot & online resources (ported from zsh2401/AutumnBox)`。
+- `Core/AutumnBoxToolsService.cs`：自测返回文案改为「拓展模块自测通过」。
+- 页面内部的功能按钮（扩展商店、秋之盒官网、检查秋之盒版本等）保持原样，仅改导航与页面名称。
+
+验证：0.5.27 打包版 `--selftest` 34/34 通过，内嵌工具链 5/5 启动自检通过；GUI 核验中文侧栏/标题为「拓展」，英文为「Extensions」且副标题同步英文，三个页签渲染正常，切回中文恢复；源码不再出现「秋之盒扩展」旧名。本轮未改动 GitHub 仓库与 Release。

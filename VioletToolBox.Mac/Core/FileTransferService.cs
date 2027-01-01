@@ -33,6 +33,7 @@ public sealed class FileTransferService
     public const string StagingDirectory = "/data/local/tmp";
 
     private readonly Action<string> _log;
+    private bool? _toyboxAvailable;
     public FileTransferService(Action<string> log) => _log = log;
 
     private static string Prefix(string serial) => string.IsNullOrWhiteSpace(serial) ? "" : $"-s {serial.Trim()} ";
@@ -147,6 +148,20 @@ public sealed class FileTransferService
         return (proc.ExitCode, o, e);
     }
 
+    /// <summary>
+    /// Skyward Recovery 等定制 Recovery 会将 /system/bin/rm、mkdir 替换为仅接受自身子命令的 CLI，
+    /// 而 toybox 多调用二进制仍提供标准 POSIX 语义；探测到 toybox 时统一加前缀。
+    /// </summary>
+    private async Task<string> CoreUtilsPrefixAsync(bool rootMode, string serial, CancellationToken ct)
+    {
+        if (_toyboxAvailable is null)
+        {
+            var r = await RunShellAsync("command -v toybox 2>/dev/null", rootMode, serial, ct, quiet: true);
+            _toyboxAvailable = r.ExitCode == 0 && !string.IsNullOrWhiteSpace(r.StdOut.Trim());
+        }
+        return _toyboxAvailable == true ? "toybox " : "";
+    }
+
     private async Task<(int ExitCode, string Output)> RunAdbAsync(string args, string serial = "", CancellationToken ct = default, bool quiet = true)
     {
         var adb = ToolResolver.FindInPath("adb")
@@ -177,11 +192,14 @@ public sealed class FileTransferService
         var normalized = path.EndsWith('/') ? path : path + "/";
         var find = $"find {QuoteAndroidShellArgument(normalized)} -mindepth 1 -maxdepth 1 -exec stat -c '%n|%Y|%f|%s' {{}} \\;";
         var r = await RunShellAsync(find, rootMode, serial, ct, quiet: true);
-        if (r.ExitCode != 0 || !string.IsNullOrWhiteSpace(r.StdErr))
+        if (r.ExitCode != 0)
         {
-            _log($"读取目录失败：{r.StdErr.Trim()}");
+            _log($"读取目录失败（exit={r.ExitCode}）：{r.StdErr.Trim()}");
             return new List<FileItem>();
         }
+        // find/stat 对个别无权限项输出到 stderr 但仍返回 0，不应导致整页目录为空
+        if (!string.IsNullOrWhiteSpace(r.StdErr))
+            _log($"读取目录时出现非致命警告：{r.StdErr.Trim()}");
         var items = new List<FileItem>();
         foreach (var line in r.StdOut.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
         {
@@ -216,14 +234,16 @@ public sealed class FileTransferService
                     {
                         var p = await RunAdbAsync($"push \"{local}\" \"{staging}\"", serial, ct);
                         if (p.ExitCode != 0) throw new InvalidOperationException(p.Output);
-                        var c = await RunShellAsync($"cp -f -- {QuoteAndroidShellArgument(staging)} {QuoteAndroidShellArgument(remote)}",
+                        var pfx = await CoreUtilsPrefixAsync(true, serial, ct);
+                        var c = await RunShellAsync($"{pfx}cp -f -- {QuoteAndroidShellArgument(staging)} {QuoteAndroidShellArgument(remote)}",
                             true, serial, ct);
                         if (c.ExitCode != 0 || !string.IsNullOrWhiteSpace(c.StdErr))
                             throw new InvalidOperationException(c.StdErr.Trim());
                     }
                     finally
                     {
-                        await RunShellAsync($"rm -f -- {QuoteAndroidShellArgument(staging)}", true, serial, ct, quiet: true);
+                        var pfx = await CoreUtilsPrefixAsync(true, serial, ct);
+                        await RunShellAsync($"{pfx}rm -f -- {QuoteAndroidShellArgument(staging)}", true, serial, ct, quiet: true);
                     }
                 }
                 success++;
@@ -263,9 +283,10 @@ public sealed class FileTransferService
                     var staging = StagingPath();
                     try
                     {
+                        var pfx = await CoreUtilsPrefixAsync(true, serial, ct);
                         var c = await RunShellAsync(
-                            $"cp -f -- {QuoteAndroidShellArgument(item.FullPath)} {QuoteAndroidShellArgument(staging)} && " +
-                            $"chmod 0644 -- {QuoteAndroidShellArgument(staging)}", true, serial, ct);
+                            $"{pfx}cp -f -- {QuoteAndroidShellArgument(item.FullPath)} {QuoteAndroidShellArgument(staging)} && " +
+                            $"{pfx}chmod 0644 -- {QuoteAndroidShellArgument(staging)}", true, serial, ct);
                         if (c.ExitCode != 0 || !string.IsNullOrWhiteSpace(c.StdErr))
                             throw new InvalidOperationException(c.StdErr.Trim());
                         var p = await RunAdbAsync($"pull \"{staging}\" \"{local}\"", serial, ct);
@@ -273,7 +294,8 @@ public sealed class FileTransferService
                     }
                     finally
                     {
-                        await RunShellAsync($"rm -f -- {QuoteAndroidShellArgument(staging)}", true, serial, ct, quiet: true);
+                        var pfx = await CoreUtilsPrefixAsync(true, serial, ct);
+                        await RunShellAsync($"{pfx}rm -f -- {QuoteAndroidShellArgument(staging)}", true, serial, ct, quiet: true);
                     }
                 }
                 success++;
@@ -294,7 +316,8 @@ public sealed class FileTransferService
     {
         if (string.IsNullOrWhiteSpace(name) || name.Contains('/') || name.Contains('\\')) return false;
         var remote = CombineRemote(remoteDir, name.Trim());
-        var cmd = isDirectory ? $"mkdir {QuoteAndroidShellArgument(remote)}" : $"touch {QuoteAndroidShellArgument(remote)}";
+        var pfx = await CoreUtilsPrefixAsync(rootMode, serial, ct);
+        var cmd = isDirectory ? $"{pfx}mkdir {QuoteAndroidShellArgument(remote)}" : $"{pfx}touch {QuoteAndroidShellArgument(remote)}";
         var r = await RunShellAsync(cmd, rootMode, serial, ct);
         var ok = r.ExitCode == 0 && string.IsNullOrWhiteSpace(r.StdErr);
         _log(ok ? $"已创建{(isDirectory ? "文件夹" : "文件")}：{remote}" : $"创建失败：{r.StdErr.Trim()}");
@@ -319,12 +342,13 @@ public sealed class FileTransferService
         bool rootMode = false, string serial = "", CancellationToken ct = default)
     {
         int deleted = 0;
+        var pfx = await CoreUtilsPrefixAsync(rootMode, serial, ct);
         foreach (var item in items)
         {
             ct.ThrowIfCancellationRequested();
             var cmd = item.IsDirectory
-                ? $"rm -rf -- {QuoteAndroidShellArgument(item.FullPath)}"
-                : $"rm -f -- {QuoteAndroidShellArgument(item.FullPath)}";
+                ? $"{pfx}rm -rf -- {QuoteAndroidShellArgument(item.FullPath)}"
+                : $"{pfx}rm -f -- {QuoteAndroidShellArgument(item.FullPath)}";
             var r = await RunShellAsync(cmd, rootMode, serial, ct);
             if (r.ExitCode == 0 && string.IsNullOrWhiteSpace(r.StdErr)) deleted++;
             else _log($"删除失败：{item.Name} - {r.StdErr.Trim()}");

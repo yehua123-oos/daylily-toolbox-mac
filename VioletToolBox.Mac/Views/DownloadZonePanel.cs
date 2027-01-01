@@ -6,6 +6,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -18,7 +19,7 @@ public sealed class DownloadZonePanel : UserControl
 {
     private readonly DownloadZoneService _service;
     private readonly ResumableDownloadService _downloader;
-    private readonly List<DownloadZoneService.FileItem> _items = new();
+    private readonly ObservableCollection<DownloadZoneService.FileItem> _items = new();
     private readonly ComboBox _category;
     private readonly TextBox _search, _dir, _log;
     private readonly DataGrid _grid;
@@ -132,12 +133,12 @@ public sealed class DownloadZonePanel : UserControl
     {
         var item = Selected();
         if (item is null || !item.IsDownloadable) { AppendLog("请选择可下载的文件条目"); return; }
+        var defaultDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Downloads", "黄花菜工具箱");
         var dir = _dir.Text?.Trim();
-        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
-        {
-            Directory.CreateDirectory(dir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "黄花菜工具箱"));
-            dir = _dir.Text!.Trim();
-        }
+        if (string.IsNullOrWhiteSpace(dir)) dir = defaultDir;
+        Directory.CreateDirectory(dir);
+        _dir.Text = dir;
         _download.IsEnabled = false;
         _progress.Value = 0;
         try
@@ -147,8 +148,15 @@ public sealed class DownloadZonePanel : UserControl
                 p => Dispatcher.UIThread.Post(() => _progress.Value = Math.Clamp(p.Percentage, 0, 100)));
             _status.Text = r.Succeeded ? $"下载完成：{item.Name}" : "下载失败";
             AppendLog($"{item.Name}：{r.Message}");
+            if (r.Succeeded) Core.FeedbackService.Success($"「{item.Name}」下载完成");
+            else Core.FeedbackService.Warn($"「{item.Name}」下载失败");
         }
-        catch (Exception ex) { AppendLog($"下载失败：{ex.Message}"); _status.Text = "下载失败"; }
+        catch (Exception ex)
+        {
+            AppendLog($"下载失败：{ex.Message}");
+            _status.Text = "下载失败";
+            Core.FeedbackService.Warn($"「{item.Name}」下载失败：{ex.Message}");
+        }
         finally { _download.IsEnabled = true; }
     }
 

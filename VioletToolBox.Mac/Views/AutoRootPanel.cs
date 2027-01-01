@@ -88,9 +88,14 @@ public sealed class AutoRootPanel : UserControl
                 File.Exists(_bootOverride.Text?.Trim() ?? "") ? _bootOverride.Text!.Trim() : null), _cts.Token);
             AppendLog($"完成：{result.Partition} 已刷入，修补镜像 {result.PatchedImage}");
             AppendLog($"管理器：{result.ManagerName}（{result.ManagerApk}）");
+            Core.FeedbackService.Success($"全自动 ROOT 完成（{result.Partition} 已刷入）");
         }
         catch (OperationCanceledException) { AppendLog("已停止"); }
-        catch (Exception ex) { AppendLog($"错误：{ex.Message}"); }
+        catch (Exception ex)
+        {
+            AppendLog($"错误：{ex.Message}");
+            Core.FeedbackService.Warn($"全自动 ROOT 失败：{ex.Message}");
+        }
         finally
         {
             _cts?.Dispose(); _cts = null;
@@ -111,13 +116,21 @@ public sealed class AutoRootPanel : UserControl
             if (files.Count > 0) box.Text = files[0].TryGetLocalPath() ?? "";
         };
         box.Watermark = watermark;
+        var row = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 6,
+            Children = { box, pick }
+        };
+        box.SetValue(Grid.ColumnProperty, 0);
+        pick.SetValue(Grid.ColumnProperty, 1);
         parent.Children.Add(new StackPanel
         {
             Spacing = 4,
             Children =
             {
                 new TextBlock { Text = label, Foreground = AppTheme.Brush("#87725C") },
-                new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { box, pick } }
+                row
             }
         });
     }

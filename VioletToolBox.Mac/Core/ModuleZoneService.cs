@@ -147,7 +147,8 @@ public sealed class ModuleZoneService
             var zip = localZips[i];
             var name = Path.GetFileName(zip);
             _log($"[{i + 1}/{localZips.Count}] 安装模块 {name}（{rootManager}）");
-            var temp = $"/data/local/tmp/{name}";
+            // 设备端临时路径固定为无空格文件名，避免模块 zip 名称含空格/特殊字符导致推送与安装失败
+            var temp = $"/data/local/tmp/daylily_module_{i + 1}.zip";
             try
             {
                 var push = await RunAdbAsync($"push \"{zip}\" \"{temp}\"", serial, ct, quiet: true);
@@ -257,7 +258,7 @@ public sealed class ModuleZoneService
         string installCommand, string serial, CancellationToken ct)
     {
         _log($"安装模块 {moduleName}...");
-        var path = $"{RemoteVioletDir}/{moduleName}";
+        var path = FileTransferService.QuoteAndroidShellArgument($"{RemoteVioletDir}/{moduleName}");
         var res = await RunSuAsync($"{installCommand} {path}", suDashS, serial, ct, quiet: true);
         if (IsModuleInstallSuccessful(res.Output)) { _log($"模块 {moduleName} 安装成功"); return true; }
         _log($"模块 {moduleName} 安装失败：{res.Output}");
@@ -332,7 +333,9 @@ public sealed class ModuleZoneService
         if (options.InstallLspModule && lsp is not null) required.Add(lsp);
         foreach (var module in required)
         {
-            var check = await RunAdbAsync($"shell ls {RemoteVioletDir}/{module} 2>&1", options.Serial, ct, quiet: true);
+            var check = await RunAdbAsync(
+                $"shell \"ls -l {FileTransferService.QuoteAndroidShellArgument($"{RemoteVioletDir}/{module}")} 2>&1\"",
+                options.Serial, ct, quiet: true);
             if (check.Output.Contains("No such file") || check.Output.Contains("does not exist"))
                 throw new InvalidOperationException($"文件完整性校验失败：缺少 {module}");
         }

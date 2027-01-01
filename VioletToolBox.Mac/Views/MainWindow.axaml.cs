@@ -31,6 +31,7 @@ public partial class MainWindow : Window, ISettingsHost
 {
     // 与上游 MainWindow.xaml 侧栏分组保持一致：主页 / 投屏 / 刷写功能 / 实用功能 / 刷机资源 / 关于
     private readonly List<NavItem> _modules = DefaultModules();
+    private string _toolStatusSuffix = "";
 
     public static List<NavItem> DefaultModules()
     {
@@ -58,7 +59,7 @@ public partial class MainWindow : Window, ISettingsHost
             M("离线镜像处理", "▣", "OFP / OPS 解包、分段 Super 合并、AVB 分析、ADB/Fastboot 命令台", "原生", new[] { "OppoOfpExtractor.cs", "OfpSegmentedSuperMerger.cs", "Avb/NativeAvbRebuilder.cs" }, DeviceMode.None),
             M("下载专区", "⇣", "8 类云更新刷机文件清单（驱动/ROOT/AK3/实用软件/用户上传）与断点续传下载", "原生", new[] { "DownloadZoneService.cs", "ResumableDownloadService.cs" }, DeviceMode.None),
             M("Rom专区", "☁", "ROM API 品牌/系列/机型/版本查询与售后包直链下载", "原生", new[] { "RomDownload.cs" }, DeviceMode.None),
-            M("秋之盒扩展", "✿", "DPM 授权、网络调试、DPI、Fastboot 与在线资源（移植自 zsh2401/AutumnBox）", "原生", new[] { "AutumnBox.Extensions.Standard.Shared" }, DeviceMode.Poweron | DeviceMode.Fastboot),
+            M("拓展", "✿", "DPM 授权、网络调试、DPI、Fastboot 与在线资源（移植自 zsh2401/AutumnBox）", "原生", new[] { "AutumnBox.Extensions.Standard.Shared" }, DeviceMode.Poweron | DeviceMode.Fastboot),
             M("关于", "◈", "黄花菜工具箱 · Apple Silicon 移植进度与工具链自检", "原生", new[] { "App.xaml.cs" }, DeviceMode.None),
         };
     }
@@ -104,7 +105,7 @@ public partial class MainWindow : Window, ISettingsHost
             ContentScroll.Offset = new Vector(0, 0);
             Dispatcher.UIThread.Post(() => ContentScroll.Offset = new Vector(0, 0), Avalonia.Threading.DispatcherPriority.ApplicationIdle);
             UpdateModeHint();
-            ToolboxLogger.Info("App", $"黄花菜工具箱 0.5.20 启动 · 主题 {AppTheme.Mode} · 语言 {(_loc.IsEnglish ? "en" : "zh")}");
+            ToolboxLogger.Info("App", $"黄花菜工具箱 0.5.27 启动 · 主题 {AppTheme.Mode} · 语言 {(_loc.IsEnglish ? "en" : "zh")}");
             if (Environment.GetEnvironmentVariable("VIOLET_OPEN_SETTINGS") == "1")
                 OnOpenSettings(null!, new RoutedEventArgs());
             if (Environment.GetEnvironmentVariable("VIOLET_OPEN_LOGS") == "1")
@@ -181,7 +182,7 @@ public partial class MainWindow : Window, ISettingsHost
         AddGroup("投屏", new[] { "投屏" });
         AddGroup("刷写功能", new[] { "基本刷入", "可视刷写", "欧加线刷", "EDL刷写", "降级助手", "Super 真死修复" });
         AddGroup("实用功能", new[] { "模块专区", "断点续传", "文件传输", "脱机修补", "应用管理", "安卓通用",
-                     "Payload", "备份助手", "一键 Root", "离线镜像处理", "秋之盒扩展" });
+                     "Payload", "备份助手", "一键 Root", "离线镜像处理", "拓展" });
         AddGroup("刷机资源", new[] { "下载专区", "Rom专区" });
         AddGroup("关于", new[] { "关于" });
         if (collapsedGroups is null || collapsedGroups.Count == 0)
@@ -236,6 +237,7 @@ public partial class MainWindow : Window, ISettingsHost
         SettingsButton.Content = _loc.T("设置");
         LangButton.Content = _loc.IsEnglish ? "中 / EN" : "EN / 中";
         UpdateThemeUi();
+        UpdateToolStatusText();
         if (NavList.SelectedItem is NavItem item)
         {
             PageTitle.Text = item.Name;
@@ -243,6 +245,10 @@ public partial class MainWindow : Window, ISettingsHost
         }
         UpdateModeHint();
     }
+
+    private void UpdateToolStatusText()
+        => ToolStatus.Text = _loc.T("工具链：") +
+            (_toolStatusSuffix.Length > 0 ? _toolStatusSuffix : _loc.T("未检测到外部工具"));
 
     private static string DescribeEntryMode(DeviceSnapshot snapshot, string serial)
     {
@@ -508,6 +514,7 @@ public partial class MainWindow : Window, ISettingsHost
             case "一键 Root": ContentArea.Children.Add(new AutoRootPanel()); break;
             case "投屏": ContentArea.Children.Add(new ScrcpyPanel()); break;
             case "断点续传": ContentArea.Children.Add(new ResumableDownloadPanel()); break;
+            case "Payload": ContentArea.Children.Add(new PayloadPanel()); break;
             case "下载专区": ContentArea.Children.Add(new DownloadZonePanel()); break;
             case "应用管理": ContentArea.Children.Add(new AppManagementPanel()); break;
             case "备份助手": ContentArea.Children.Add(new BackupRomPanel()); break;
@@ -517,7 +524,7 @@ public partial class MainWindow : Window, ISettingsHost
             case "模块专区": ContentArea.Children.Add(new ModuleZonePanel()); break;
             case "EDL刷写": ContentArea.Children.Add(new EdlPanel()); break;
             case "Super 真死修复": ContentArea.Children.Add(new SuperRepairPanel()); break;
-            case "秋之盒扩展": ContentArea.Children.Add(new AutumnBoxPanel(
+            case "拓展": ContentArea.Children.Add(new AutumnBoxPanel(
                 int.TryParse(Environment.GetEnvironmentVariable("VIOLET_AB_TAB"), out var abTab) ? abTab : 0)); break;
             default: BuildPendingPanel(item); break;
         }
@@ -553,8 +560,8 @@ public partial class MainWindow : Window, ISettingsHost
         var outDir = AddFileRow(panel, "输出目录", "选择输出目录", folder: true);
         panel.Children.Add(ActionRow("解包 OFP / OPS", async () =>
         {
-            var src = ofpPath.Text!.Trim();
-            var dst = outDir.Text!.Trim();
+            var src = ofpPath.Text?.Trim() ?? "";
+            var dst = outDir.Text?.Trim() ?? "";
             if (!File.Exists(src) || !Directory.Exists(dst)) { Log("请先选择有效的源文件与输出目录"); return; }
             Log($"开始解包：{src}");
             var progress = new Progress<OfpExtractProgress>(p => Log($"  OFP 进度：{p}"));
@@ -563,8 +570,8 @@ public partial class MainWindow : Window, ISettingsHost
         }));
         panel.Children.Add(ActionRow("合并 OFP 分段 Super", async () =>
         {
-            var dir = ofpPath.Text!.Trim();
-            var dst = outDir.Text!.Trim();
+            var dir = ofpPath.Text?.Trim() ?? "";
+            var dst = outDir.Text?.Trim() ?? "";
             if (!Directory.Exists(dir) || !Directory.Exists(dst)) { Log("请选择分段所在目录与输出目录"); return; }
             var segs = OfpSegmentedSuperMerger.FindSegments(dir);
             Log($"发现 {segs.Count} 个分段文件");
@@ -580,8 +587,8 @@ public partial class MainWindow : Window, ISettingsHost
         var partition = AddFileRow(pp, "分区名（留空=全部）", "例如 boot,system_a,vbmeta");
         pp.Children.Add(ActionRow("提取 Payload 分区", async () =>
         {
-            var src = payloadPath.Text!.Trim();
-            var dst = payloadOut.Text!.Trim();
+            var src = payloadPath.Text?.Trim() ?? "";
+            var dst = payloadOut.Text?.Trim() ?? "";
             if (!File.Exists(src) || !Directory.Exists(dst)) { Log("请先选择 Payload 源文件与输出目录"); return; }
             Log($"打开 Payload：{src}");
             var reader = await PayloadProcessing.OpenSourceAsync(src, default);
@@ -694,8 +701,9 @@ public partial class MainWindow : Window, ISettingsHost
     private void CheckToolchain()
     {
         var audit = VioletToolBox.Mac.Tools.ToolResolver.Audit();
-        var found = audit.Where(x => x.Path is not null).Select(x => $"{x.Name} ✓");
-        ToolStatus.Text = "工具链：" + (found.Any() ? string.Join("  ", found) : "未检测到外部工具");
+        var found = audit.Where(x => x.Path is not null).Select(x => $"{x.Name} ✓").ToList();
+        _toolStatusSuffix = string.Join("  ", found);
+        UpdateToolStatusText();
         Log($"运行时：{Environment.Version}  OS：{Environment.OSVersion}  架构：{System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}");
         Log($"外部工具自检：{audit.Count(x => x.Path is not null)}/{audit.Count} 可用（{string.Join(", ", found)}）");
         Log("核心模块：OppoOfpExtractor / OnePlusOpsExtractor / OfpSegmentedSuperMerger / SuperMaker / PayloadProcessing / DowngradeTool 已加载");
@@ -733,8 +741,8 @@ public partial class MainWindow : Window, ISettingsHost
 
     private TextBox AddFileRow(StackPanel parent, string label, string watermark, bool folder = false)
     {
-        var box = new TextBox { Watermark = watermark };
-        var pick = new Button { Content = "浏览…", Padding = new Thickness(12, 4), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
+        var box = new TextBox { Watermark = watermark, [Avalonia.Controls.Grid.ColumnProperty] = 0 };
+        var pick = new Button { Content = "浏览…", Padding = new Thickness(12, 4), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, [Avalonia.Controls.Grid.ColumnProperty] = 1 };
         pick.Click += async (_, _) =>
         {
             var top = TopLevel.GetTopLevel(this)!;
@@ -758,6 +766,7 @@ public partial class MainWindow : Window, ISettingsHost
                 new Grid
                 {
                     ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                    ColumnSpacing = 6,
                     Margin = new Thickness(0, 0, 0, 0),
                     Children = { box, pick }
                 }

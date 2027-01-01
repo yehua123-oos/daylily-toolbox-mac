@@ -4,7 +4,7 @@
 
 ## 0. 连接前检查
 
-App 内已自带 `adb` / `fastboot` / `7z` / `aria2c` / `scrcpy` 与 21 个重定位依赖库。若需要命令行单独使用，可从 Release 下载 `DaylilyToolchain-0.5.20-macos-arm64.tar.gz` 并运行 `toolchain/scripts/install.sh`；也可自行 `brew install android-platform-tools`，工具箱会优先使用 PATH 中的命令，其次使用内嵌版本。
+App 内已自带 `adb` / `fastboot` / `7z` / `aria2c` / `scrcpy` 与 21 个重定位依赖库。若需要命令行单独使用，可从 Release 下载 `DaylilyToolchain-0.5.27-macos-arm64.tar.gz` 并运行 `toolchain/scripts/install.sh`；也可自行 `brew install android-platform-tools`，工具箱会优先使用 PATH 中的命令，其次使用内嵌版本。
 
 - 使用支持数据传输的原装或高质量 USB 线，优先插 Mac 主板直连 USB 口，避免无供电 Hub / 扩展坞。
 - macOS 不需要额外安装 Android USB 驱动；若设备不枚举，先换线/换口，再在手机上确认「USB 调试」与 RSA 授权。
@@ -21,7 +21,7 @@ App 内已自带 `adb` / `fastboot` / `7z` / `aria2c` / `scrcpy` 与 21 个重�
 1. 手机关机后进入 Bootloader（各机型组合键不同，通常为「音量下 + 电源」），或执行 `adb reboot bootloader`。
 2. 打开工具箱 →「主页」，确认状态栏显示 `Fastboot · <序列号>`；主页快捷按钮会自动切换为 Fastboot 命令，不可用的按钮自动禁用并给出悬浮说明。
 3. 进入「基本刷入」选择 `boot` / `init_boot` / `vendor_boot` 等镜像并执行刷入；批量分区请使用「可视刷写」或「欧加线刷」。
-4. 需要诊断设备分区与解锁状态时，使用「秋之盒扩展 → Fastboot 设备诊断」，可导出完整 `getvar all` 报告。
+4. 需要诊断设备分区与解锁状态时，使用「拓展 → Fastboot 设备诊断」，可导出完整 `getvar all` 报告。
 
 命令行等价操作（用于核对）：
 

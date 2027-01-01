@@ -145,6 +145,18 @@ public sealed class ScrcpyPanel : UserControl
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true
         };
+        // scrcpy 内部通过 execvp("adb") 启动 adb；无 Homebrew 环境时需在子进程 PATH 中注入内嵌 adb 目录。
+        var adb = ToolResolver.FindInPath("adb");
+        if (adb is not null)
+        {
+            var adbDir = Path.GetDirectoryName(adb);
+            if (!string.IsNullOrEmpty(adbDir))
+            {
+                var currentPath = Environment.GetEnvironmentVariable("PATH") ?? "";
+                psi.Environment["PATH"] = adbDir + Path.PathSeparator + currentPath;
+                psi.Environment["ADB"] = adb;
+            }
+        }
         try
         {
             _proc = Process.Start(psi);

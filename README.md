@@ -4,9 +4,9 @@
 
 | 项目 | 说明 |
 |---|---|
-| 当前版本 | **0.5.20** |
+| 当前版本 | **0.5.27** |
 | 支持平台 | macOS 12.0+ · **Apple Silicon（arm64）** |
-| 安装包 | `.dmg` / `.zip`（自带 `黄花菜工具箱.app` **与完整 arm64 刷机工具链**，约 209 MB） |
+| 安装包 | `.dmg` / `.zip`（自带 `黄花菜工具箱.app` **与完整 arm64 刷机工具链**，约 196 MB） |
 | 许可证 | GPL-3.0（继承自上游 [Smart-Paocai/VioletToolBox](https://github.com/Smart-Paocai/VioletToolBox)） |
 | 上游基线 | VioletToolBox v3.6.0 纯托管核心，界面使用 Avalonia 11 重写 |
 
@@ -14,7 +14,7 @@
 
 ## 下载安装
 
-前往 [Releases](https://github.com/yehua123-oos/daylily-toolbox-mac/releases/latest) 下载 `DaylilyToolbox-0.5.20-macos-arm64.dmg`（或 `.zip`）：
+前往 [Releases](https://github.com/yehua123-oos/daylily-toolbox-mac/releases/latest) 下载 `DaylilyToolbox-0.5.27-macos-arm64.dmg`（或 `.zip`）：
 
 1. 打开 DMG，把 **黄花菜工具箱.app** 拖入「应用程序」；ZIP 则解压后拖入。
 2. 首次打开若提示「无法打开，因为来自身份不明的开发者」（未做 Apple 签名/公证），在「访达」中**右键点按 App → 打开**，或执行：
@@ -24,7 +24,7 @@
    open "/Applications/黄花菜工具箱.app"
    ```
 
-3. **无需 `brew install`**：`adb`、`fastboot`、`7z`、`aria2c`、`scrcpy` 及其 21 个 arm64 动态库已内嵌在 App 中，开箱即刷。若需要单独的命令行工具链，可下载 Release 中的 `DaylilyToolchain-0.5.20-macos-arm64.tar.gz` 并执行 `toolchain/scripts/install.sh`（详见 [toolchain/README.md](toolchain/README.md)）。
+3. **无需 `brew install`**：`adb`、`fastboot`、`7z`、`aria2c`、`scrcpy` 及其 21 个 arm64 动态库已内嵌在 App 中，开箱即刷。若需要单独的命令行工具链，可下载 Release 中的 `DaylilyToolchain-0.5.27-macos-arm64.tar.gz` 并执行 `toolchain/scripts/install.sh`（详见 [toolchain/README.md](toolchain/README.md)）。
 
 4. EDL 9008（高通救砖）需要 Python 环境，可运行 `toolchain/scripts/setup-edl.sh`，或手动执行：
 
@@ -68,7 +68,7 @@
 
 ### 实用功能
 
-模块专区（批量刷模块 / 隐藏 ROOT 环境）、断点续传、文件传输、脱机修补（vbmeta 分析 / AVB 重签 / Magisk 脱机修补 / GKI 镜像制作）、应用管理、安卓通用（OFP/OPS 解包、Super 合并）、Payload 提取、备份助手、一键 Root（KernelSU / APatch / SukiSU LKM）、离线镜像处理、下载专区、Rom专区、秋之盒扩展（DPM 授权、DPI、Fastboot 诊断、文件推送）。
+模块专区（批量刷模块 / 隐藏 ROOT 环境）、断点续传、文件传输、脱机修补（vbmeta 分析 / AVB 重签 / Magisk 脱机修补 / GKI 镜像制作）、应用管理、安卓通用（OFP/OPS 解包、Super 合并）、Payload（全量包 ZIP / payload.bin 原生分区提取）、备份助手、一键 Root（KernelSU / APatch / SukiSU LKM）、离线镜像处理、下载专区、Rom专区、拓展（DPM 授权、DPI、Fastboot 诊断、文件推送）。
 
 ### 界面与体验
 
@@ -76,7 +76,7 @@
 - 集中设置、分级日志与实时日志窗口、操作完成提示音与桌面通知。
 - 多设备下拉选择、热插拔监视、状态门禁与安全提示。
 
-详见 [迁移与修复报告](MIGRATION_REPORT.md)（含 35 节逐版本记录）与 [Mac 刷机实操指南](docs/MAC-FLASH-GUIDE.md)。
+详见 [迁移与修复报告](MIGRATION_REPORT.md)（含 40 节逐版本记录）与 [Mac 刷机实操指南](docs/MAC-FLASH-GUIDE.md)。
 
 ---
 

@@ -474,10 +474,17 @@ internal static class Program
                 Console.WriteLine("== 应用管理（冻结/解冻可逆验证） ==");
                 var apm = new VioletToolBox.Mac.Core.AppManagementService(log);
                 apmRef = apm;
+                var pmCheck = VioletToolBox.Mac.Core.AutumnBoxToolsService.RunShellAsync(
+                    "command -v pm", serial).GetAwaiter().GetResult();
+                bool hasPm = pmCheck.Item1 == 0 && !string.IsNullOrWhiteSpace(pmCheck.Item2);
+                if (!hasPm)
+                {
+                    Console.WriteLine("[SKIP] 当前设备模式无 pm（如 Recovery），应用管理冻结/解冻与卸载不可用");
+                }
                 const string testPkg = "com.miui.calculator";
                 var disabledBefore = apm.ListPackagesAsync(VioletToolBox.Mac.Core.AppManagementService.PackageFilter.Disabled, serial).GetAwaiter().GetResult();
                 bool wasDisabled = disabledBefore.Any(p => p.Equals(testPkg, StringComparison.OrdinalIgnoreCase));
-                Check($"冻结/解冻 {testPkg}（初始{(wasDisabled ? "已冻结，跳过冻结只测解冻后恢复" : "启用")}）", () =>
+                if (hasPm) Check($"冻结/解冻 {testPkg}（初始{(wasDisabled ? "已冻结，跳过冻结只测解冻后恢复" : "启用")}）", () =>
                 {
                     VioletToolBox.Mac.Core.AppManagementService.BatchResult f;
                     if (!wasDisabled)
@@ -493,7 +500,7 @@ internal static class Program
                     Assert(!d2.Contains(testPkg, StringComparer.OrdinalIgnoreCase), "解冻后仍在禁用列表");
                     return wasDisabled ? "初始已冻结 → 解冻成功（已恢复为启用）" : "冻结成功 → 解冻成功";
                 });
-                Check("卸载不存在的包名应安全失败", () =>
+                if (hasPm) Check("卸载不存在的包名应安全失败", () =>
                 {
                     var r = apm.UninstallAsync(new[] { "com.vtb.nonexistent.pkg" }, false, serial).GetAwaiter().GetResult();
                     Assert(r.Success == 0 && r.Failed == 1, $"预期失败 1，实际成功 {r.Success} 失败 {r.Failed}");

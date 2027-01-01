@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 
@@ -74,9 +75,43 @@ public static class ToolResolver
             "adb", "fastboot", "scrcpy", "7z", "aria2c", "magiskboot",
             "kptools", "ksud", "lpmake", "avbtool", "python3", "protoc", "edl"
         };
+        // 内嵌工具 dyld 依赖库缺失时文件仍存在，需实际启动一次避免「假可用」误报
+        var launchArgs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["adb"] = "version", ["fastboot"] = "--version", ["7z"] = "i",
+            ["aria2c"] = "--version", ["scrcpy"] = "--version"
+        };
+        var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var list = new List<(string, string?)>();
-        foreach (var n in names) list.Add((n, FindInPath(n)));
+        foreach (var n in names)
+        {
+            var path = FindInPath(n);
+            if (path is not null && launchArgs.TryGetValue(n, out var arg) &&
+                path.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase) && !CanLaunch(path, arg))
+                path = null;
+            list.Add((n, path));
+        }
         return list;
+    }
+
+    private static bool CanLaunch(string path, string args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(path, args)
+            {
+                UseShellExecute = false, RedirectStandardOutput = true,
+                RedirectStandardError = true, CreateNoWindow = true
+            };
+            using var proc = Process.Start(psi);
+            if (proc is null) return false;
+            var stdout = proc.StandardOutput.ReadToEndAsync();
+            var stderr = proc.StandardError.ReadToEndAsync();
+            if (!proc.WaitForExit(4000)) { try { proc.Kill(entireProcessTree: true); } catch { /* 已退出 */ } return false; }
+            _ = stdout; _ = stderr;
+            return proc.ExitCode == 0;
+        }
+        catch { return false; }
     }
 
     public static string Architecture =>

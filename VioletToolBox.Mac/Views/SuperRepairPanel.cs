@@ -167,9 +167,15 @@ public sealed class SuperRepairPanel : UserControl
             var v = await _service.RepairAsync(ApiBrand, series, device, output, flash);
             _status.Text = flash ? "修复完成 · 请继续强力线刷" : "空 Super 生成并校验完成";
             AppendLog($"完成：{output}（{v.ImageSize:N0} B，SHA-256 {v.Sha256}）");
+            Core.FeedbackService.Success(flash ? "空 Super 修复并刷入完成" : "空 Super 生成并校验完成");
         }
         catch (OperationCanceledException) { AppendLog("已取消"); _status.Text = "已取消"; }
-        catch (Exception ex) { AppendLog($"修复失败：{ex.Message}"); _status.Text = "修复失败"; }
+        catch (Exception ex)
+        {
+            AppendLog($"修复失败：{ex.Message}");
+            _status.Text = "修复失败";
+            Core.FeedbackService.Warn($"Super 修复失败：{ex.Message}");
+        }
         finally
         {
             _generate.IsEnabled = _repair.IsEnabled = true;

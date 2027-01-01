@@ -29,7 +29,8 @@ public sealed class EdlBackendService
     {
         public string SizeText => FileTransferService.FormatSize(LengthBytes);
         public string OffsetText => $"0x{OffsetBytes:X}";
-        public string ActiveText => ((Flags >> (40 * 8)) & 0x1) != 0 ? "A" : "-";
+        /// <summary>与 bkerler/edl gpt.py 一致：AB_FLAG_OFFSET=6 字节，AB_PARTITION_ATTR_SLOT_ACTIVE=1&lt;&lt;2（bit 50）。</summary>
+        public string ActiveText => ((Flags >> (6 * 8)) & (0x1 << 2)) != 0 ? "A" : "-";
     }
 
     private static readonly Regex PartitionRegex = new(
@@ -304,6 +305,9 @@ public sealed class EdlBackendService
             throw new InvalidOperationException("EDL GPT 解析自测失败");
         if (!IsProtectedPartition("userdata") || !IsProtectedPartition("modemst1_a") || IsProtectedPartition("boot_a"))
             throw new InvalidOperationException("EDL 受保护分区判定自测失败");
+        if (parts[0].ActiveText != "-" ||
+            new EdlPartition("boot_b", 0, 0, 1UL << 50, 0, 512).ActiveText != "A")
+            throw new InvalidOperationException("EDL A/B 槽位标志解析自测失败");
         var tmp = Path.Combine(Path.GetTempPath(), $"edl_selftest_{Guid.NewGuid():N}.xml");
         try
         {

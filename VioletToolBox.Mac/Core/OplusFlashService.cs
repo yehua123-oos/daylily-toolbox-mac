@@ -86,23 +86,32 @@ public sealed class OplusFlashService
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
             };
             using var proc = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 fastboot");
-            var output = new StringBuilder();
-            object gate = new();
-            void Feed(string? line)
+            try
             {
-                if (line is null) return;
-                lock (gate) output.AppendLine(line);
-                onLine?.Invoke(line);
+                var output = new StringBuilder();
+                object gate = new();
+                void Feed(string? line)
+                {
+                    if (line is null) return;
+                    lock (gate) output.AppendLine(line);
+                    onLine?.Invoke(line);
+                }
+                var t1 = Task.Run(async () => { while (await proc.StandardOutput.ReadLineAsync(ct) is { } l) Feed(l); }, ct);
+                var t2 = Task.Run(async () => { while (await proc.StandardError.ReadLineAsync(ct) is { } l) Feed(l); }, ct);
+                await proc.WaitForExitAsync(ct);
+                await Task.WhenAll(t1, t2);
+                var text = output.ToString();
+                var ok = proc.ExitCode == 0 &&
+                         !text.Contains("FAILED", StringComparison.OrdinalIgnoreCase) &&
+                         !text.Contains("error:", StringComparison.OrdinalIgnoreCase);
+                return (ok, text, proc.ExitCode);
             }
-            var t1 = Task.Run(async () => { while (await proc.StandardOutput.ReadLineAsync(ct) is { } l) Feed(l); }, ct);
-            var t2 = Task.Run(async () => { while (await proc.StandardError.ReadLineAsync(ct) is { } l) Feed(l); }, ct);
-            await proc.WaitForExitAsync(ct);
-            await Task.WhenAll(t1, t2);
-            var text = output.ToString();
-            var ok = proc.ExitCode == 0 &&
-                     !text.Contains("FAILED", StringComparison.OrdinalIgnoreCase) &&
-                     !text.Contains("error:", StringComparison.OrdinalIgnoreCase);
-            return (ok, text, proc.ExitCode);
+            catch
+            {
+                // 取消或异常时必须终止 fastboot，否则残留进程占用 USB 并锁死 FastbootGate
+                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { /* 已退出 */ }
+                throw;
+            }
         }
         finally { DeviceInfoService.FastbootGate.Release(); }
     }
@@ -521,11 +530,11 @@ public sealed class OplusFlashService
     public async Task<(Platform Platform, HashSet<string> Partitions)> DetectPlatformAsync(
         string serial, IReadOnlyList<ImageItem> images, CancellationToken ct = default)
     {
-        var r = await RunFastbootAsync(serial, "getvar all", ct: ct);
-        if (!r.Success || string.IsNullOrWhiteSpace(r.Output))
+        var vars = await AutumnBoxToolsService.GetFastbootVarsAsync(serial, ct);
+        if (string.IsNullOrWhiteSpace(vars.Raw))
             throw new InvalidOperationException("无法读取 FastbootD 分区表，请检查数据线与连接稳定性");
-        var parts = ParseAvailablePartitions(r.Output);
-        bool isMtk = Regex.IsMatch(r.Output, @"partition-(?:size|type):(?:lk|lk_a|lk_b)\s*:", RegexOptions.IgnoreCase);
+        var parts = ParseAvailablePartitions(vars.Raw);
+        bool isMtk = Regex.IsMatch(vars.Raw, @"partition-(?:size|type):(?:lk|lk_a|lk_b)\s*:", RegexOptions.IgnoreCase);
         bool hasLk = images.Any(i => NormalizePartitionBaseName(i.Name).Equals("lk", StringComparison.OrdinalIgnoreCase));
         bool hasXbl = images.Any(i => NormalizePartitionBaseName(i.Name) is "xbl" or "xbl_config");
         if (hasLk && hasXbl) throw new InvalidOperationException("刷写文件同时包含联发科 lk 与高通 xbl 特征文件");

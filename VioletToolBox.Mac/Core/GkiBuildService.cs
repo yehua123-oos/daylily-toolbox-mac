@@ -132,8 +132,8 @@ public sealed class GkiBuildService
                     $"AK3 目录中未找到内核文件：{options.KernelName ?? "Image"} 或 Image.gz / Image.lz4 / Image.xz / zImage");
             var kernelFile = Path.Combine(ak3Dir, "kernel");
             var srcName = Path.GetFileName(kernelSource);
-            if (srcName.Equals("Image", StringComparison.OrdinalIgnoreCase) ||
-                srcName.Equals(options.KernelName, StringComparison.OrdinalIgnoreCase))
+            // 必须以文件魔数而非文件名决定是否解压：用户显式指定 Image.gz 时旧逻辑会直接复制压缩数据
+            if (!IsCompressedKernel(kernelSource))
             {
                 File.Copy(kernelSource, kernelFile, true);
                 Log($"[GKIPatch] 使用 \"{srcName}\" 作为 kernel");
@@ -236,6 +236,24 @@ public sealed class GkiBuildService
 
     private static string Escape(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
+    private static bool IsCompressedKernel(string path)
+    {
+        try
+        {
+            using var fs = File.OpenRead(path);
+            Span<byte> head = stackalloc byte[6];
+            int n = fs.Read(head);
+            if (n < 4) return false;
+            return (head[0] == 0x1F && head[1] == 0x8B) ||                                     // gzip
+                   (head[0] == 0x04 && head[1] == 0x22 && head[2] == 0x4D && head[3] == 0x18) || // lz4
+                   (head[0] == 0xFD && head[1] == 0x37 && head[2] == 0x7A && head[3] == 0x58) || // xz
+                   (head[0] == 0x42 && head[1] == 0x5A && head[2] == 0x68) ||                  // bzip2
+                   (head[0] == 0x5D && head[1] == 0x00 && head[2] == 0x00) ||                  // lzma
+                   (head[0] == 0x28 && head[1] == 0xB5 && head[2] == 0x2F && head[3] == 0xFD);  // zstd
+        }
+        catch { return false; }
+    }
+
     /// <summary>自测：内核候选优先级、hexpatch 常量与 upstream 输出文件名约定。</summary>
     public static string SelfTest()
     {
@@ -262,6 +280,10 @@ public sealed class GkiBuildService
             var to = System.Text.Encoding.ASCII.GetString(Convert.FromHexString(WantInitramfsHex));
             if (from != "skip_initramfs" || to != "want_initramfs")
                 throw new InvalidOperationException("hexpatch 常量自测失败");
+            var gzPath = Path.Combine(tmp, "Image.gz");
+            File.WriteAllBytes(gzPath, new byte[] { 0x1F, 0x8B, 0x08, 0x00 });
+            if (!IsCompressedKernel(gzPath) || IsCompressedKernel(Path.Combine(tmp, "Image")))
+                throw new InvalidOperationException("压缩内核魔数识别自测失败");
 
             var mb = ResolveMagiskBoot();
             return $"GKI 镜像制作自测通过：内核候选优先级/hexpatch 常量/输出约定（magiskboot {(mb is null ? "未安装" : "已就绪")}）";
